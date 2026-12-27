@@ -224,18 +224,29 @@ class ExportController extends Controller
     // ====== RANGE REPORT — pakai buildRangeQuery (visibleTo & form_date) ======
     public function rangeReport(Request $r)
     {
-        $items = $this->buildRangeQuery($r)
-            ->orderBy('form_date','desc')
+        $this->validateRangeDates($r);
+
+        $baseQuery = $this->buildRangeQuery($r);
+
+        $items = (clone $baseQuery)
+            ->orderBy('form_date', 'desc')
             ->get();
 
+        $topCategories    = $this->topRankings($baseQuery, 'category_id', 'category');
+        $topDepartments   = $this->topRankings($baseQuery, 'department_id', 'department');
+        $topSubcategories = $this->topRankings($baseQuery, 'subcategory_id', 'subcategory');
+
         return view('exports.range_report', [
-            'items'         => $items,
-            'from'          => $r->start ? Carbon::parse($r->start) : null,
-            'to'            => $r->end   ? Carbon::parse($r->end)   : null,
-            'categories'    => Category::all(),
-            'subcategories' => Subcategory::all(),
-            'departments'   => Department::all(),
-            'selected'      => [
+            'items'            => $items,
+            'topCategories'    => $topCategories,
+            'topDepartments'   => $topDepartments,
+            'topSubcategories' => $topSubcategories,
+            'from'             => $r->start ? Carbon::parse($r->start) : null,
+            'to'               => $r->end   ? Carbon::parse($r->end)   : null,
+            'categories'       => Category::all(),
+            'subcategories'    => Subcategory::all(),
+            'departments'      => Department::all(),
+            'selected'         => [
                 'category_id'    => $r->category_id,
                 'subcategory_id' => $r->subcategory_id,
                 'department_id'  => $r->department_id,
@@ -244,28 +255,107 @@ class ExportController extends Controller
         ] + $this->rangeMeta($r));
     }
 
+    /**
+     * Validasi rentang tanggal laporan agar tanggal awal tidak melebihi tanggal akhir.
+     */
+    private function validateRangeDates(Request $r): void
+    {
+        $rules = [
+            'start' => ['nullable', 'date'],
+            'end'   => ['nullable', 'date'],
+        ];
+
+        if ($r->filled('start') && $r->filled('end')) {
+            $rules['end'][] = 'after_or_equal:start';
+        }
+
+        $r->validate($rules, [
+            'end.after_or_equal' => 'Tanggal akhir tidak boleh lebih kecil dari tanggal awal.',
+        ]);
+    }
+
+    /**
+     * Hitung Top 3 ranking deterministik (jumlah terbanyak, lalu alfabetis nama).
+     */
+    private function topRankings(Builder $baseQuery, string $foreignKey, string $relation)
+    {
+        return (clone $baseQuery)
+            ->setEagerLoads([])
+            ->with("{$relation}:id,name")
+            ->whereNotNull($foreignKey)
+            ->selectRaw("{$foreignKey}, COUNT(*) as total")
+            ->groupBy($foreignKey)
+            ->orderByDesc('total')
+            ->get()
+            ->map(fn ($row) => [
+                'name'  => $row->{$relation}->name ?? '-',
+                'total' => (int) $row->total,
+            ])
+            ->sort(fn ($a, $b) => $b['total'] <=> $a['total'] ?: strcasecmp($a['name'], $b['name']))
+            ->take(3)
+            ->values();
+    }
+
     // ====== RANGE PDF — pakai buildRangeQuery (visibleTo & form_date) ======
     public function rangePdf(Request $r)
     {
-        $items = $this->buildRangeQuery($r)
-            ->orderBy('form_date','desc')
+        $this->validateRangeDates($r);
+
+        $baseQuery = $this->buildRangeQuery($r);
+
+        $items = (clone $baseQuery)
+            ->orderBy('form_date', 'desc')
             ->get();
-        $meta  = $this->rangeMeta($r);
+
+        $meta = $this->rangeMeta($r);
+
+        $tz    = config('app.timezone');
+        $today = Carbon::today($tz);
+
+        $summary = [
+            'total'            => $items->count(),
+            'not_started'      => $items->where('status', PTK::STATUS_NOT_STARTED)->count(),
+            'in_progress'      => $items->where('status', PTK::STATUS_IN_PROGRESS)->count(),
+            'submitted'        => $items->where('status', PTK::STATUS_SUBMITTED)->count(),
+            'waiting_director' => $items->where('status', PTK::STATUS_WAITING_DIRECTOR)->count(),
+            'completed'        => $items->where('status', PTK::STATUS_COMPLETED)->count(),
+            'overdue'          => $items->filter(function ($p) use ($tz, $today) {
+                return $p->status !== PTK::STATUS_COMPLETED
+                    && $p->due_date
+                    && $p->due_date->copy()->timezone($tz)->startOfDay()->lt($today);
+            })->count(),
+        ];
+
+        $user       = auth()->user();
+        $authorName = $user?->name ?: 'Pengguna Sistem';
+        $authorRole = $user && method_exists($user, 'roles')
+            ? ($user->roles->pluck('name')->map(fn ($role) => strtoupper(str_replace('_', ' ', $role)))->join(', ') ?: 'Pengguna')
+            : 'Pengguna';
 
         $pdf = Pdf::loadView('exports.range_pdf', [
-            'items' => $items,
-        ] + $meta)->setPaper('a4', 'portrait');
+            'items'            => $items,
+            'summary'          => $summary,
+            'topCategories'    => $this->topRankings($baseQuery, 'category_id', 'category'),
+            'topDepartments'   => $this->topRankings($baseQuery, 'department_id', 'department'),
+            'topSubcategories' => $this->topRankings($baseQuery, 'subcategory_id', 'subcategory'),
+            'printedAt'        => now($tz),
+            'authorName'       => $authorName,
+            'authorRole'       => $authorRole,
+        ] + $meta)->setPaper('a4', 'landscape');
 
         $pdf->set_option('isRemoteEnabled', true);
+        $pdf->set_option('isPhpEnabled', true);
         $pdf->set_option('defaultFont', 'DejaVu Sans');
 
         $fname = 'PTK-Range-'.($meta['start'] ?: 'all').'-'.($meta['end'] ?: 'all').'.pdf';
-        return $pdf->download($fname);
+        return $pdf->stream($fname);
     }
 
     // ====== RANGE EXCEL — pakai buildRangeQuery (visibleTo & form_date) ======
     public function rangeExcel(Request $r)
     {
+        $this->validateRangeDates($r);
+
         $items = $this->buildRangeQuery($r)
             ->orderBy('form_date','desc')
             ->get();

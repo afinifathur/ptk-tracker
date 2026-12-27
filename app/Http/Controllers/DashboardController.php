@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\PdcaReport;
 use App\Models\PTK;
 use Carbon\CarbonPeriod;
 
@@ -18,6 +19,23 @@ class DashboardController extends Controller
 
         // Semua data disaring lewat scope visibleTo()
         $base = PTK::visibleTo($user);
+
+        if ($user->hasRole('qa_staff')) {
+            $completedQuery = (clone $base)->where('status', PTK::STATUS_COMPLETED);
+
+            return view('dashboard.qa', [
+                'totalPtk'             => (clone $base)->count(),
+                'completedWithoutPdca' => (clone $completedQuery)->whereDoesntHave('pdca')->count(),
+                'pdcaDraftOrRevision'  => (clone $completedQuery)->whereHas('pdca', fn ($q) => $q->where('status', PdcaReport::STATUS_DRAFT))->count(),
+                'pdcaWaitingApproval'  => (clone $completedQuery)->whereHas('pdca', fn ($q) => $q->whereIn('status', [PdcaReport::STATUS_SUBMITTED, PdcaReport::STATUS_WAITING_DIRECTOR]))->count(),
+                'pdcaCompleted'        => (clone $completedQuery)->whereHas('pdca', fn ($q) => $q->where('status', PdcaReport::STATUS_COMPLETED))->count(),
+                'recentCompleted'      => (clone $completedQuery)
+                    ->with(['department:id,name', 'category:id,name', 'pic:id,name', 'pdca'])
+                    ->latest('approved_stage2_at')
+                    ->take(10)
+                    ->get(),
+            ]);
+        }
 
         // =========================================================
         // KPI ringkas
@@ -71,7 +89,9 @@ class DashboardController extends Controller
             ->whereBetween('created_at', [$from, $to])
             ->where('status', 'Completed');
 
-        $slaOnTime = (clone $slaBase)->whereColumn('approved_at', '<=', 'due_date')->count();
+        $slaOnTime = (clone $slaBase)
+            ->whereRaw('DATE(COALESCE(approved_stage2_at, approved_at)) <= due_date')
+            ->count();
         $slaTotal  = (clone $slaBase)->count();
         $slaPct    = $slaTotal ? round($slaOnTime * 100 / $slaTotal, 1) : 0;
 

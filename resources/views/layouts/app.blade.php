@@ -1,7 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full"
-      x-data="{ dark: localStorage.getItem('theme') === 'dark' }"
-      x-init="document.documentElement.classList.toggle('dark', dark)">
+<html lang="en" class="h-full">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -82,14 +80,8 @@
         @endhasanyrole
       </nav>
 
-      {{-- Theme toggle + User dropdown --}}
+      {{-- User dropdown --}}
       <div class="flex items-center space-x-3 relative" x-data="{ open:false }">
-        <button class="px-3 py-2 rounded bg-gray-200 dark:bg-gray-800"
-                x-on:click="dark = !dark; localStorage.setItem('theme', dark ? 'dark' : 'light'); document.documentElement.classList.toggle('dark', dark)"
-                aria-label="Toggle theme">
-          <span x-show="!dark">🌙</span>
-          <span x-show="dark">☀️</span>
-        </button>
 
         @auth
           <div class="relative">

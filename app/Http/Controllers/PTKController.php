@@ -9,7 +9,7 @@ use App\Services\AttachmentService;
 use App\Support\DeptScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\{Storage, Validator};
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -48,6 +48,23 @@ class PTKController extends Controller
             $base->where('status', $status);
         }
 
+        // Filter Due Date Priority (opsional)
+        if ($dueFilter = $request->query('due_filter')) {
+            $today = now(config('app.timezone'))->toDateString();
+            $weekEnd = now(config('app.timezone'))->addDays(7)->toDateString();
+
+            $base->where('status', '!=', PTK::STATUS_COMPLETED);
+
+            match ($dueFilter) {
+                'overdue' => $base->whereNotNull('due_date')->whereDate('due_date', '<', $today),
+                'today'   => $base->whereNotNull('due_date')->whereDate('due_date', '=', $today),
+                'week'    => $base->whereNotNull('due_date')->whereDate('due_date', '>', $today)->whereDate('due_date', '<=', $weekEnd),
+                'later'   => $base->whereNotNull('due_date')->whereDate('due_date', '>', $weekEnd),
+                'none'    => $base->whereNull('due_date'),
+                default   => null,
+            };
+        }
+
         // Filter berdasarkan role admin/divisi (role_filter)
         if ($role = $request->query('role_filter')) {
             // Ambil user id untuk role tersebut (menggunakan spatie/permission -> User::role())
@@ -67,8 +84,11 @@ class PTKController extends Controller
             }
         }
 
-        // order & paginate (jaga querystring supaya filter tetap ada ketika pindah halaman)
-        $ptks = $base->latest('created_at')->paginate(self::PER_PAGE)->withQueryString();
+        // FIFO default sorting: form_date ASC, secondary number ASC
+        $ptks = $base->orderBy('form_date', 'asc')
+            ->orderBy('number', 'asc')
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
 
         return view('ptk.index', compact('ptks'));
     }
@@ -88,7 +108,7 @@ class PTKController extends Controller
     public function store(Request $request): RedirectResponse
     {
         // number wajib & unik; due_date wajib; title max 200
-        $data = $request->validate($this->rulesForStore());
+        $data = $this->validatePtkRequest($request, $this->rulesForStore());
 
         // kolom sistem
         $data['created_by'] = $request->user()->id;
@@ -132,7 +152,7 @@ class PTKController extends Controller
     public function update(Request $request, PTK $ptk): RedirectResponse
     {
         // number unik tetapi mengabaikan id PTK sendiri
-        $data = $request->validate($this->rulesForUpdate($ptk));
+        $data = $this->validatePtkRequest($request, $this->rulesForUpdate($ptk));
 
         // Auto set In Progress ketika evaluation diisi dari Not Started
         if ($request->filled('evaluation') && $ptk->status === 'Not Started') {
@@ -295,6 +315,8 @@ class PTKController extends Controller
     # =========================================================
     public function import(Request $request): RedirectResponse
     {
+        $this->authorize('create', PTK::class);
+
         $request->validate([
             'file' => ['required','file','mimes:xlsx,csv,txt','max:10240'],
         ]);
@@ -334,9 +356,13 @@ class PTKController extends Controller
             'description'        => ['nullable','string'],
             'desc_nc'            => ['nullable','string'],
             'evaluation'         => ['nullable','string'],
-            'action_correction'  => ['nullable','string'],
-            'action_corrective'  => ['nullable','string'],
-            'category_id'        => ['required','exists:categories,id'],
+            'action_correction'   => ['nullable','string'],
+            'action_corrective'   => ['nullable','string'],
+            'action_corrective_2' => ['nullable','string'],
+            'action_corrective_3' => ['nullable','string'],
+            'action_corrective_4' => ['nullable','string'],
+            'action_corrective_5' => ['nullable','string'],
+            'category_id'         => ['required','exists:categories,id'],
             'subcategory_id'     => ['nullable','exists:subcategories,id'],
             'department_id'      => ['required','exists:departments,id'],
             'pic_user_id'        => ['required','exists:users,id'],
@@ -363,9 +389,13 @@ class PTKController extends Controller
             'description'        => ['nullable','string'],
             'desc_nc'            => ['nullable','string'],
             'evaluation'         => ['nullable','string'],
-            'action_correction'  => ['nullable','string'],
-            'action_corrective'  => ['nullable','string'],
-            'category_id'        => ['required','exists:categories,id'],
+            'action_correction'   => ['nullable','string'],
+            'action_corrective'   => ['nullable','string'],
+            'action_corrective_2' => ['nullable','string'],
+            'action_corrective_3' => ['nullable','string'],
+            'action_corrective_4' => ['nullable','string'],
+            'action_corrective_5' => ['nullable','string'],
+            'category_id'         => ['required','exists:categories,id'],
             'subcategory_id'     => ['nullable','exists:subcategories,id'],
             'department_id'      => ['required','exists:departments,id'],
             'pic_user_id'        => ['required','exists:users,id'],
@@ -374,6 +404,35 @@ class PTKController extends Controller
             'status'             => ['nullable', Rule::in(self::STATUSES)],
             'attachments.*'      => ['file','mimes:jpg,jpeg,png,pdf','max:5120'],
         ];
+    }
+
+    private function validatePtkRequest(Request $request, array $rules): array
+    {
+        $validator = Validator::make($request->all(), $rules);
+
+        $validator->after(function ($v) use ($request) {
+            $trialCols = [
+                1 => 'action_corrective',
+                2 => 'action_corrective_2',
+                3 => 'action_corrective_3',
+                4 => 'action_corrective_4',
+                5 => 'action_corrective_5',
+            ];
+
+            for ($i = 2; $i <= 5; $i++) {
+                $curr = trim((string) $request->input($trialCols[$i], ''));
+                $prev = trim((string) $request->input($trialCols[$i - 1], ''));
+
+                if ($curr !== '' && $prev === '') {
+                    $v->errors()->add(
+                        $trialCols[$i],
+                        "Hasil Uji Coba {$i} tidak boleh diisi sebelum Hasil Uji Coba " . ($i - 1) . ' diisi.'
+                    );
+                }
+            }
+        });
+
+        return $validator->validate();
     }
 
     private function handleAttachments(Request $request, int $ptkId): void

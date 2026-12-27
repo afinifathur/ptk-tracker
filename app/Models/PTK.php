@@ -5,7 +5,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
+use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany, HasOne};
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -27,6 +27,10 @@ class PTK extends Model implements AuditableContract
         'evaluation',
         'action_correction',
         'action_corrective',
+        'action_corrective_2',
+        'action_corrective_3',
+        'action_corrective_4',
+        'action_corrective_5',
         'category_id',
         'subcategory_id',
         'department_id',
@@ -73,6 +77,10 @@ class PTK extends Model implements AuditableContract
         'evaluation',
         'action_correction',
         'action_corrective',
+        'action_corrective_2',
+        'action_corrective_3',
+        'action_corrective_4',
+        'action_corrective_5',
         'category_id',
         'subcategory_id',
         'department_id',
@@ -143,6 +151,14 @@ class PTK extends Model implements AuditableContract
     {
         if ($user->hasAnyRole(['director', 'auditor'])) {
             return $q;
+        }
+
+        if ($user->hasRole('qa_staff')) {
+            $deptIds = \App\Support\DeptScope::allowedDeptIds($user);
+
+            return empty($deptIds)
+                ? $q->whereRaw('0 = 1')
+                : $q->whereIn('department_id', $deptIds);
         }
 
         if ($user->hasRole('kabag_qc')) {
@@ -218,6 +234,43 @@ class PTK extends Model implements AuditableContract
     }
 
     // =====================================================================
+    // HELPERS - MULTI TRIAL RESULTS
+    // =====================================================================
+    /**
+     * Mengembalikan daftar hasil uji coba (1..5) yang terisi secara berurutan.
+     *
+     * @return array<int, string>
+     */
+    public function trialResults(): array
+    {
+        $columns = [
+            1 => 'action_corrective',
+            2 => 'action_corrective_2',
+            3 => 'action_corrective_3',
+            4 => 'action_corrective_4',
+            5 => 'action_corrective_5',
+        ];
+
+        $results = [];
+        foreach ($columns as $number => $column) {
+            $value = trim((string) ($this->{$column} ?? ''));
+            if ($value !== '') {
+                $results[$number] = $value;
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Menghitung jumlah hasil uji coba yang terisi (mengabaikan NULL/kosong/whitespace).
+     */
+    public function trialCount(): int
+    {
+        return count($this->trialResults());
+    }
+
+    // =====================================================================
     // RELATIONSHIPS
     // =====================================================================
 
@@ -274,5 +327,11 @@ class PTK extends Model implements AuditableContract
     public function approverStage2(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_stage2_by');
+    }
+
+    /** Laporan PDCA (1-to-1) */
+    public function pdca(): HasOne
+    {
+        return $this->hasOne(PdcaReport::class, 'ptk_id');
     }
 }

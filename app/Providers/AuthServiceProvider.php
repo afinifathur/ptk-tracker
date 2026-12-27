@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\PdcaReport;
 use App\Models\PTK;
+use App\Policies\PdcaPolicy;
 use App\Policies\PTKPolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 
@@ -16,6 +18,7 @@ class AuthServiceProvider extends ServiceProvider
      */
     protected $policies = [
         PTK::class => PTKPolicy::class, // pastikan policy terdaftar
+        PdcaReport::class => PdcaPolicy::class,
     ];
 
     /**

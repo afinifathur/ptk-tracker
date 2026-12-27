@@ -115,8 +115,18 @@
     <tr><td>{!! nl2br(e($ptk->action_correction ?? '-')) !!}</td></tr>
   </table>
   <table class="mb10">
-    <tr><th>4) Hasil Uji Coba</th></tr>
-    <tr><td>{!! nl2br(e($ptk->action_corrective ?? '-')) !!}</td></tr>
+    <tr><th>4) HASIL UJI COBA</th></tr>
+    @php $trials = $ptk->trialResults(); @endphp
+    @forelse($trials as $num => $result)
+      <tr style="page-break-inside: avoid;">
+        <td>
+          <div style="font-weight: 700; margin-bottom: 3px;">Uji Coba ke-{{ $num }}</div>
+          <div>{!! nl2br(e($result)) !!}</div>
+        </td>
+      </tr>
+    @empty
+      <tr><td>-</td></tr>
+    @endforelse
   </table>
 
   {{-- LAMPIRAN FOTO (maks 6) --}}

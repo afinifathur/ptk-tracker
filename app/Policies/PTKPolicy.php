@@ -8,6 +8,13 @@ use App\Models\User;
 
 class PTKPolicy
 {
+    /** Status PTK yang terkunci dari edit/delete operasional. */
+    private const LOCKED_STATUSES = [
+        PTK::STATUS_SUBMITTED,
+        PTK::STATUS_WAITING_DIRECTOR,
+        PTK::STATUS_COMPLETED,
+    ];
+
     /** Peran dengan hak penuh menghapus PTK apa pun. */
     private const SUPER_DELETE_ROLES   = ['director', 'auditor'];
     /** Peran atasan (boleh hapus apa pun). */
@@ -56,20 +63,29 @@ class PTKPolicy
     }
 
     /**
-     * Update PTK: butuh izin & harus bisa melihat itemnya.
+     * Update PTK: butuh izin, harus bisa melihat itemnya, dan PTK tidak dalam status terkunci (Submitted/Waiting Director/Completed).
      */
     public function update(User $user, PTK $ptk): bool
     {
+        if (in_array($ptk->status, self::LOCKED_STATUSES, true)) {
+            return false;
+        }
+
         return $user->can('ptk.update') && $this->view($user, $ptk);
     }
 
     /**
      * Hapus PTK (soft/permanent).
-     * - Director/Auditor/Kabag_QC/Manager_HR: selalu boleh.
+     * - PTK Submitted, Waiting Director, dan Completed terkunci dan tidak boleh dihapus oleh role mana pun.
+     * - Director/Auditor/Kabag_QC/Manager_HR: boleh hapus PTK non-terkunci.
      * - Lainnya: butuh permission ptk.delete dan harus bisa melihat itemnya (visibleTo).
      */
     public function delete(User $user, PTK $ptk): bool
     {
+        if (in_array($ptk->status, self::LOCKED_STATUSES, true)) {
+            return false;
+        }
+
         if ($user->hasAnyRole(self::SUPER_DELETE_ROLES)
             || $user->hasAnyRole(self::MANAGER_DELETE_ROLES)) {
             return true;

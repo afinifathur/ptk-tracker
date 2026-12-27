@@ -255,19 +255,51 @@
       @enderror
     </div>
 
-    {{-- 4. Hasil Uji Coba --}}
-    <div class="md:col-span-2">
-      <label class="block text-sm font-medium mb-1">
-        4. Hasil Uji Coba
-      </label>
-      <textarea
-        name="action_corrective"
-        rows="5"
-        class="border p-2 rounded w-full"
-      >{{ old('action_corrective', $ptk->action_corrective ?? '') }}</textarea>
-      @error('action_corrective')
-        <small class="text-red-600">{{ $message }}</small>
-      @enderror
+    {{-- 4. Hasil Uji Coba (1..5 bertahap) --}}
+    @php
+      $trialFields = [
+          1 => 'action_corrective',
+          2 => 'action_corrective_2',
+          3 => 'action_corrective_3',
+          4 => 'action_corrective_4',
+          5 => 'action_corrective_5',
+      ];
+      $visibleTrials = 1;
+      for ($t = 5; $t >= 2; $t--) {
+          $trialVal = old($trialFields[$t], $ptk->{$trialFields[$t]} ?? '');
+          if (trim((string) $trialVal) !== '') {
+              $visibleTrials = $t;
+              break;
+          }
+      }
+    @endphp
+    <div class="md:col-span-2 space-y-4" x-data="{ visibleTrials: {{ $visibleTrials }} }">
+      @foreach($trialFields as $num => $fieldName)
+        <div @if($num >= 2) x-show="visibleTrials >= {{ $num }}" x-cloak @endif>
+          <label for="{{ $fieldName }}" class="block text-sm font-medium mb-1">
+            4. Hasil Uji Coba {{ $num }}
+          </label>
+          <textarea
+            id="{{ $fieldName }}"
+            name="{{ $fieldName }}"
+            rows="5"
+            class="border p-2 rounded w-full"
+          >{{ old($fieldName, $ptk->{$fieldName} ?? '') }}</textarea>
+          @error($fieldName)
+            <small class="text-red-600">{{ $message }}</small>
+          @enderror
+        </div>
+      @endforeach
+
+      <div x-show="visibleTrials < 5" x-cloak>
+        <button
+          type="button"
+          @click="if (visibleTrials < 5) visibleTrials++"
+          class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+        >
+          + Tambah Baris Uji Coba ke-<span x-text="visibleTrials + 1"></span>
+        </button>
+      </div>
     </div>
 
     {{-- Lampiran (tambah baru) --}}

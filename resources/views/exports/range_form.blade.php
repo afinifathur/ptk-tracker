@@ -1,6 +1,16 @@
 <x-layouts.app>
   <h1 class="text-xl font-semibold mb-4">Laporan Periode</h1>
 
+  @if($errors->any())
+    <div class="mb-4 p-3 rounded border border-red-200 bg-red-50 text-red-700 text-sm">
+      <ul class="list-disc ml-5 space-y-1">
+        @foreach($errors->all() as $err)
+          <li>{{ $err }}</li>
+        @endforeach
+      </ul>
+    </div>
+  @endif
+
   <form method="POST" action="{{ route('exports.range.report') }}" class="space-y-4">
     @csrf
     <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
@@ -57,9 +67,11 @@
       <div>
         <label class="text-sm">Status</label>
         <select name="status" class="w-full rounded border-gray-300">
-          <option value="">Semua</option>
+          <option value="">Semua Status</option>
           <option value="Not Started" @selected(old('status')=='Not Started')>Not Started</option>
           <option value="In Progress" @selected(old('status')=='In Progress')>In Progress</option>
+          <option value="Submitted" @selected(old('status')=='Submitted')>Submitted</option>
+          <option value="Waiting Director" @selected(old('status')=='Waiting Director')>Waiting Director</option>
           <option value="Completed" @selected(old('status')=='Completed')>Completed</option>
           <option value="Overdue" @selected(old('status')=='Overdue')>Overdue</option>
         </select>

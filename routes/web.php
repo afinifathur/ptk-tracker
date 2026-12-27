@@ -8,7 +8,9 @@ use App\Http\Controllers\{
     ApprovalController,
     ExportController,
     AuditController,
-    PTKAttachmentController
+    PTKAttachmentController,
+    PdcaController,
+    PdcaApprovalController
 };
 use App\Http\Controllers\Settings\CategorySettingsController;
 use App\Models\{PTK, Attachment};
@@ -59,7 +61,47 @@ Route::middleware('auth')->group(function () {
     // Import PTK
     Route::post('ptk-import', [PTKController::class, 'import'])
         ->name('ptk.import')
-        ->middleware('throttle:uploads');
+        ->middleware(['permission:ptk.create', 'throttle:uploads']);
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | PDCA — Tindak Lanjut, Approval, & PDF (Phase 3 & 4)
+    |--------------------------------------------------------------------------
+    */
+    Route::prefix('pdca')
+        ->name('pdca.')
+        ->group(function () {
+            // Menu QA Staff
+            Route::middleware('permission:menu.pdca')
+                ->controller(PdcaController::class)
+                ->group(function () {
+                    Route::get('tindak-lanjut', 'index')->name('index');
+                    Route::get('ptk/{ptk}/form', 'form')->name('form');
+                    Route::post('ptk/{ptk}/form', 'save')->name('save');
+                });
+
+            // Detail & PDF PDCA (QA Staff, Kabag QC, Director)
+            Route::middleware('permission:pdca.view')
+                ->controller(PdcaController::class)
+                ->group(function () {
+                    Route::get('ptk/{ptk}', 'show')->name('show');
+                    Route::get('ptk/{ptk}/pdf', 'pdf')->name('pdf');
+                });
+
+            // Antrian & Approval Berjenjang PDCA (Kabag QC -> Director)
+            Route::get('antrian', [PdcaApprovalController::class, 'queue'])
+                ->name('queue')
+                ->middleware('permission:menu.pdca_queue');
+
+            Route::post('{pdca}/approve', [PdcaApprovalController::class, 'approve'])
+                ->name('approve')
+                ->middleware('permission:pdca.approve');
+
+            Route::post('{pdca}/reject', [PdcaApprovalController::class, 'reject'])
+                ->name('reject')
+                ->middleware('permission:pdca.reject');
+        });
 
 
     /*
@@ -86,6 +128,7 @@ Route::middleware('auth')->group(function () {
     */
     Route::prefix('settings')
         ->name('settings.')
+        ->middleware('permission:menu.settings')
         ->controller(CategorySettingsController::class)
         ->group(function () {
 

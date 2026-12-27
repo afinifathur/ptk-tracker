@@ -1,13 +1,13 @@
 <x-layouts.app>
   <div class="space-y-6" x-data="{ preview:false, imgSrc:'', imgCaption:'', rotate: 0, scale: 1 }">
     {{-- Header & aksi --}}
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-xl font-semibold">PTK {{ $ptk->number ?? '-' }}</h1>
 
       <div class="flex flex-wrap gap-2">
-        {{-- ✅ Tombol Submit PTK --}}
+        {{-- ✅ Tombol Submit PTK (hanya saat belum masuk antrian approval / Completed) --}}
         @hasanyrole('admin_qc_flange|admin_qc_fitting|admin_hr|admin_k3')
-          @if($ptk->status !== 'Completed')
+          @if(!in_array($ptk->status, [\App\Models\PTK::STATUS_SUBMITTED, \App\Models\PTK::STATUS_WAITING_DIRECTOR, \App\Models\PTK::STATUS_COMPLETED], true))
             <form method="POST" action="{{ route('ptk.submit', $ptk) }}" class="inline">
               @csrf
               <button class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">
@@ -89,10 +89,15 @@
         <div class="text-xs text-gray-500">PIC</div>
         <div class="mb-3">{{ $ptk->pic->name ?? '-' }}</div>
 
-        <div class="text-xs text-gray-500">Due / Approved</div>
+        <div class="text-xs text-gray-500">Due Date / Tanggal Final Approval</div>
         <div class="mb-3">
           {{ optional($ptk->due_date)->format('Y-m-d') ?? '-' }} /
-          {{ optional($ptk->approved_at)->format('Y-m-d') ?? '-' }}
+          {{ optional($ptk->approved_stage2_at ?? $ptk->approved_at)->format('Y-m-d') ?? '-' }}
+        </div>
+
+        <div class="text-xs text-gray-500">Tanggal Approval Stage 1</div>
+        <div class="mb-3">
+          {{ optional($ptk->approved_stage1_at)->format('Y-m-d H:i') ?? '-' }}
         </div>
 
         {{-- Dua tanggal --}}
@@ -110,6 +115,15 @@
             </span>
           </div>
         </div>
+
+        @php $trialCount = $ptk->trialCount(); @endphp
+        @if($trialCount > 1)
+          <div class="mt-3">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+              {{ $trialCount }}X Uji Coba
+            </span>
+          </div>
+        @endif
       </div>
 
       {{-- Deskripsi singkat --}}
@@ -127,7 +141,6 @@
         '1. Deskripsi Ketidaksesuaian' => $ptk->desc_nc,
         '2. Evaluasi Masalah (Analisis)' => $ptk->evaluation,
         '3a. Tindakan Koreksi dan Tindakan Korektif' => $ptk->action_correction,
-        '4. Hasil Uji Coba' => $ptk->action_corrective,
       ] as $title => $content)
         <div>
           <h2 class="font-semibold mb-2">{{ $title }}</h2>
@@ -136,6 +149,25 @@
           </div>
         </div>
       @endforeach
+
+      <div>
+        <h2 class="font-semibold mb-2">4. Hasil Uji Coba</h2>
+        @php $trials = $ptk->trialResults(); @endphp
+        @if(!empty($trials))
+          <div class="space-y-4">
+            @foreach($trials as $num => $result)
+              <div class="pl-3 border-l-2 border-gray-200">
+                <h3 class="text-sm font-semibold text-gray-800 mb-1">Uji Coba ke-{{ $num }}</h3>
+                <div class="prose max-w-none text-gray-700">
+                  {!! nl2br(e($result)) !!}
+                </div>
+              </div>
+            @endforeach
+          </div>
+        @else
+          <div class="prose max-w-none">—</div>
+        @endif
+      </div>
     </div>
 
     {{-- Lampiran (sudah dipatch) --}}

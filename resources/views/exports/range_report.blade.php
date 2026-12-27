@@ -42,10 +42,15 @@
     $rangeEnd   = $filters['end']   ?: '-';
   @endphp
 
-  <div class="flex items-center justify-between mb-3">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
     <div>
-      <h2 class="text-xl font-semibold">Laporan {{ $rangeStart }} s.d. {{ $rangeEnd }}</h2>
-      <div class="text-sm text-gray-500">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h2 class="text-xl font-semibold">Laporan {{ $rangeStart }} s.d. {{ $rangeEnd }}</h2>
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800">
+          Total PTK: {{ $items->count() }}
+        </span>
+      </div>
+      <div class="text-sm text-gray-500 mt-1">
         Kategori <strong>{{ $cat }}</strong> ·
         Subkategori <strong>{{ $sub }}</strong> ·
         Departemen <strong>{{ $dep }}</strong> ·
@@ -66,8 +71,8 @@
         <button class="px-3 py-2 bg-green-600 text-white rounded">Export Excel</button>
       </form>
 
-      {{-- Form export PDF --}}
-      <form method="POST" action="{{ route('exports.range.pdf') }}" class="inline">
+      {{-- Form export PDF (buka inline di tab baru) --}}
+      <form method="POST" action="{{ route('exports.range.pdf') }}" target="_blank" class="inline">
         @csrf
         <input type="hidden" name="start" value="{{ $filters['start'] }}">
         <input type="hidden" name="end" value="{{ $filters['end'] }}">
@@ -75,45 +80,43 @@
         <input type="hidden" name="subcategory_id" value="{{ $filters['subcategory_id'] }}">
         <input type="hidden" name="department_id" value="{{ $filters['department_id'] }}">
         <input type="hidden" name="status" value="{{ $filters['status'] }}">
-        <button class="px-3 py-2 bg-rose-600 text-white rounded">Export PDF</button>
+        <button type="submit" class="px-3 py-2 bg-rose-600 text-white rounded hover:bg-rose-700 transition-colors">Export PDF</button>
       </form>
     </div>
   </div>
 
   {{-- ===== Top 3 ===== --}}
   <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-4">
-    <div class="p-3 border rounded bg-white dark:bg-gray-800">
-      <div class="font-semibold mb-2">Top 3 Kategori</div>
-      <ol class="list-decimal ml-5 space-y-1">
-        @forelse($topCategories as $row)
-          <li>{{ $row['name'] }} — <span class="font-semibold">{{ $row['total'] }}</span></li>
-        @empty
-          <li class="text-gray-500">Tidak ada data.</li>
-        @endforelse
-      </ol>
-    </div>
-
-    <div class="p-3 border rounded bg-white dark:bg-gray-800">
-      <div class="font-semibold mb-2">Top 3 Departemen</div>
-      <ol class="list-decimal ml-5 space-y-1">
-        @forelse($topDepartments as $row)
-          <li>{{ $row['name'] }} — <span class="font-semibold">{{ $row['total'] }}</span></li>
-        @empty
-          <li class="text-gray-500">Tidak ada data.</li>
-        @endforelse
-      </ol>
-    </div>
-
-    <div class="p-3 border rounded bg-white dark:bg-gray-800">
-      <div class="font-semibold mb-2">Top 3 Subkategori</div>
-      <ol class="list-decimal ml-5 space-y-1">
-        @forelse($topSubcategories as $row)
-          <li>{{ $row['name'] }} — <span class="font-semibold">{{ $row['total'] }}</span></li>
-        @empty
-          <li class="text-gray-500">Tidak ada data.</li>
-        @endforelse
-      </ol>
-    </div>
+    @foreach ([
+      'Top 3 Kategori'    => $topCategories,
+      'Top 3 Departemen'  => $topDepartments,
+      'Top 3 Subkategori' => $topSubcategories,
+    ] as $cardTitle => $rows)
+      <div class="p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 shadow-sm">
+        <div class="font-semibold text-gray-900 dark:text-gray-100 mb-3">{{ $cardTitle }}</div>
+        @if($rows->isNotEmpty())
+          <ol class="space-y-2 text-sm">
+            @foreach($rows->values() as $idx => $row)
+              <li class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-2 min-w-0">
+                  <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 text-xs font-semibold shrink-0">
+                    {{ $idx + 1 }}
+                  </span>
+                  <span class="truncate text-gray-700 dark:text-gray-200">{{ $row['name'] }}</span>
+                </span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200 shrink-0">
+                  {{ $row['total'] }} PTK
+                </span>
+              </li>
+            @endforeach
+          </ol>
+        @else
+          <div class="text-sm text-gray-500 dark:text-gray-400">
+            Tidak ada data untuk filter laporan ini.
+          </div>
+        @endif
+      </div>
+    @endforeach
   </div>
 
   {{-- ===== Tabel hasil ===== --}}
@@ -129,7 +132,8 @@
           <th>PIC</th>
           <th>Status</th>
           <th>Due</th>
-          <th>Dibuat</th>
+          <th>Tanggal Form</th>
+          <th>Tanggal Dibuat</th>
         </tr>
       </thead>
       <tbody>
@@ -143,11 +147,12 @@
             <td>{{ $p->pic->name ?? '-' }}</td>
             <td>{{ $p->status }}</td>
             <td class="whitespace-nowrap">{{ optional($p->due_date)->format('Y-m-d') }}</td>
+            <td class="whitespace-nowrap">{{ optional($p->form_date)->format('Y-m-d') }}</td>
             <td class="whitespace-nowrap">{{ optional($p->created_at)->format('Y-m-d') }}</td>
           </tr>
         @empty
           <tr>
-            <td colspan="9" class="text-center text-gray-500 py-4">Tidak ada data untuk rentang ini.</td>
+            <td colspan="10" class="text-center text-gray-500 py-4">Tidak ada data untuk rentang ini.</td>
           </tr>
         @endforelse
       </tbody>
@@ -158,7 +163,7 @@
     $(function () {
       $('#myTable').DataTable({
         pageLength: 25,
-        order: [[8, 'desc']], // urutkan berdasarkan kolom "Dibuat"
+        order: [[8, 'desc']], // urutkan berdasarkan kolom "Tanggal Form"
         language: { search: "_INPUT_", searchPlaceholder: "Cari di laporan..." },
       });
     });

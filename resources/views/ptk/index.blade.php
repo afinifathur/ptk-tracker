@@ -1,130 +1,210 @@
 {{-- resources/views/ptk/index.blade.php --}}
 
 <x-layouts.app>
-  <div class="flex items-center justify-between mb-4">
-    <h2 class="text-xl font-semibold">Daftar PTK</h2>
+  @php
+    $tz = config('app.timezone');
+    $today = \Carbon\Carbon::today($tz);
+  @endphp
 
-    <div class="space-x-2">
-      <a href="{{ route('ptk.create') }}" class="px-3 py-2 bg-blue-600 text-white rounded">New PTK</a>
-      <a href="{{ route('exports.excel') }}" class="px-3 py-2 bg-green-600 text-white rounded">Export Excel</a>
-      <button type="button" onclick="document.getElementById('imp').classList.toggle('hidden')" class="px-3 py-2 bg-amber-600 text-white rounded">Import</button>
+  {{-- HEADER & PRIMARY ACTIONS --}}
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div>
+      <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100">Daftar PTK</h2>
+      <p class="text-xs text-gray-500 dark:text-gray-400">Urutan FIFO berdasarkan Tanggal Form (terlama terlebih dahulu)</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      @can('ptk.create')
+        <a href="{{ route('ptk.create') }}"
+           class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors no-underline">
+          <span>+ New PTK</span>
+        </a>
+      @endcan
+      <a href="{{ route('exports.excel') }}"
+         class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors no-underline">
+        <span>Export Excel</span>
+      </a>
     </div>
   </div>
 
-  {{-- IMPORT AREA (toggle) --}}
-  <div id="imp" class="hidden mb-4 p-4 bg-white dark:bg-gray-800 rounded">
-    <form method="post" action="{{ route('ptk.import') }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row sm:items-center sm:gap-3">
-      @csrf
-      <input type="file" name="file" accept=".xlsx,.csv,.txt" required class="border p-2 rounded mb-2 sm:mb-0">
-      <button type="submit" class="px-3 py-2 bg-amber-700 text-white rounded">Upload</button>
+  {{-- FILTER BAR --}}
+  <form method="GET" action="{{ route('ptk.index') }}"
+        class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 mb-4 shadow-sm">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+      {{-- 1. Search --}}
+      <div class="lg:col-span-3">
+        <input type="text"
+               name="q"
+               value="{{ request('q') }}"
+               placeholder="Cari judul / nomor PTK..."
+               class="w-full h-9 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+      </div>
 
-      <a class="mt-2 sm:mt-0 ml-0 sm:ml-4 underline text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100"
-         href="{{ asset('storage/templates/ptk_import_template.csv') }}" target="_blank" rel="noopener">
-        Download Template CSV
-      </a>
-    </form>
-  </div>
+      {{-- 2. Divisi / Role Admin --}}
+      <div class="lg:col-span-3">
+        <select name="role_filter"
+                class="w-full h-9 px-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <option value="">Semua Divisi</option>
+          <option value="admin_qc_flange" @selected(request('role_filter') == 'admin_qc_flange')>Admin QC Flange</option>
+          <option value="admin_qc_fitting" @selected(request('role_filter') == 'admin_qc_fitting')>Admin QC Fitting</option>
+          <option value="admin_hr" @selected(request('role_filter') == 'admin_hr')>Admin HR</option>
+          <option value="admin_k3" @selected(request('role_filter') == 'admin_k3')>Admin K3</option>
+        </select>
+      </div>
 
-  {{-- FILTER FORM (GET) --}}
-  <form method="GET" action="{{ route('ptk.index') }}" class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-4 items-center">
-    {{-- Search free-text (judul / nomor / catatan) --}}
-    <input type="text"
-           name="q"
-           value="{{ request('q') }}"
-           placeholder="Cari judul/nomor..."
-           class="border p-2 rounded w-full">
+      {{-- 3. Status --}}
+      <div class="lg:col-span-2">
+        <select name="status"
+                class="w-full h-9 px-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <option value="">Semua Status</option>
+          <option value="Not Started" @selected(request('status')=='Not Started')>Not Started</option>
+          <option value="In Progress" @selected(request('status')=='In Progress')>In Progress</option>
+          <option value="Submitted" @selected(request('status')=='Submitted')>Submitted</option>
+          <option value="Waiting Director" @selected(request('status')=='Waiting Director')>Waiting Director</option>
+          <option value="Completed" @selected(request('status')=='Completed')>Completed</option>
+        </select>
+      </div>
 
-    {{-- Role / Divisi filter (opsional) --}}
-    <select name="role_filter" class="border p-2 rounded w-full">
-      <option value="">-- Semua Divisi / Role Admin --</option>
-      <option value="admin_qc_flange" @selected(request('role_filter') == 'admin_qc_flange')>Admin QC Flange</option>
-      <option value="admin_qc_fitting" @selected(request('role_filter') == 'admin_qc_fitting')>Admin QC Fitting</option>
-      <option value="admin_hr" @selected(request('role_filter') == 'admin_hr')>Admin HR</option>
-      <option value="admin_k3" @selected(request('role_filter') == 'admin_k3')>Admin K3</option>
-    </select>
+      {{-- 4. Due Date Priority --}}
+      <div class="lg:col-span-2">
+        <select name="due_filter"
+                class="w-full h-9 px-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <option value="">Semua Due</option>
+          <option value="overdue" @selected(request('due_filter')=='overdue')>Terlambat</option>
+          <option value="today" @selected(request('due_filter')=='today')>Jatuh Tempo Hari Ini</option>
+          <option value="week" @selected(request('due_filter')=='week')>1–7 Hari Lagi</option>
+          <option value="later" @selected(request('due_filter')=='later')>Lebih dari 7 Hari Lagi</option>
+          <option value="none" @selected(request('due_filter')=='none')>Tanpa Due Date</option>
+        </select>
+      </div>
 
-    {{-- Status filter --}}
-    <div class="flex items-center gap-2">
-      <select name="status" class="border p-2 rounded flex-1">
-        <option value="">-- Status (optional) --</option>
-        <option value="Not Started" @selected(request('status')=='Not Started')>Not Started</option>
-        <option value="In Progress" @selected(request('status')=='In Progress')>In Progress</option>
-        <option value="Completed" @selected(request('status')=='Completed')>Completed</option>
-      </select>
-
-      <button type="submit" class="px-4 py-2 bg-gray-800 text-white rounded">Filter</button>
+      {{-- 5 & 6. Tombol Filter + Reset --}}
+      <div class="lg:col-span-2 flex items-center gap-2">
+        <button type="submit"
+                class="flex-1 h-9 px-3 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+          Filter
+        </button>
+        @if(request()->hasAny(['q', 'role_filter', 'status', 'due_filter']) && (request('q') || request('role_filter') || request('status') || request('due_filter')))
+          <a href="{{ route('ptk.index') }}"
+             class="h-9 px-3 inline-flex items-center justify-center text-sm font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 no-underline transition-colors">
+            Reset
+          </a>
+        @endif
+      </div>
     </div>
   </form>
 
   {{-- TABLE --}}
-  <div class="overflow-x-auto bg-white dark:bg-gray-900 rounded">
-    <table id="ptkTable" class="display stripe hover order-column w-full text-sm js-dt">
+  <div class="overflow-x-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
+    <table id="ptkTable" class="display stripe hover order-column w-full text-sm">
       <thead>
-        <tr>
-          <th>Nomor</th>
-          <th>Tanggal</th>
-          <th>Judul</th>
-          <th>PIC</th>
-          <th>Departemen</th>
-          <th>Kategori</th>
-          <th>Status</th>
-          <th>Due</th>
-          <th>Aksi</th>
+        <tr class="bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-200">
+          <th class="px-3 py-3 text-left">Nomor</th>
+          <th class="px-3 py-3 text-left whitespace-nowrap">Tanggal Form</th>
+          <th class="px-3 py-3 text-left">Judul</th>
+          <th class="px-3 py-3 text-left">PIC</th>
+          <th class="px-3 py-3 text-left">Departemen</th>
+          <th class="px-3 py-3 text-left">Kategori</th>
+          <th class="px-3 py-3 text-left">Status</th>
+          <th class="px-3 py-3 text-left">Due</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
         @forelse($ptks as $p)
-          <tr>
-            {{-- Nomor --}}
-            <td class="whitespace-nowrap px-2 py-3">{{ $p->number ?? '—' }}</td>
+          @php
+            if ($p->status === 'Completed') {
+                $dueBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
+                $dueLabel = 'Selesai';
+            } elseif (!$p->due_date) {
+                $dueBadgeClass = 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700';
+                $dueLabel = 'Belum ditentukan';
+            } else {
+                $dueDay = $p->due_date->copy()->timezone($tz)->startOfDay();
+                $diff = (int) $today->diffInDays($dueDay, false);
 
-            {{-- Tanggal --}}
-            <td class="whitespace-nowrap px-2 py-3">{{ optional($p->created_at)->format('Y-m-d') ?? '-' }}</td>
-
-            {{-- Judul --}}
-            <td class="truncate max-w-[280px] px-2 py-3">
+                if ($diff < 0) {
+                    $dueBadgeClass = 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800';
+                    $dueLabel = 'Terlambat ' . abs($diff) . ' hari';
+                } elseif ($diff === 0) {
+                    $dueBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
+                    $dueLabel = 'Jatuh tempo hari ini';
+                } elseif ($diff <= 7) {
+                    $dueBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
+                    $dueLabel = $diff . ' hari lagi';
+                } else {
+                    $dueBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
+                    $dueLabel = $diff . ' hari lagi';
+                }
+            }
+          @endphp
+          <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 align-top">
+            {{-- 1. Nomor --}}
+            <td class="px-3 py-3 font-mono text-xs whitespace-nowrap">
               <a href="{{ route('ptk.show', $p) }}"
-                 class="font-medium block text-gray-800 dark:text-gray-100 hover:text-gray-900 dark:hover:text-gray-50 underline decoration-gray-300 hover:decoration-gray-400">
+                 class="text-gray-800 hover:text-blue-600 no-underline hover:underline">
+                {{ $p->number ?? '—' }}
+              </a>
+            </td>
+
+            {{-- 2. Tanggal Form --}}
+            <td class="px-3 py-3 whitespace-nowrap text-gray-700 dark:text-gray-300"
+                data-order="{{ optional($p->form_date)->format('Y-m-d') ?? '' }}">
+              {{ optional($p->form_date)->format('d M Y') ?? '-' }}
+            </td>
+
+            {{-- 3. Judul (wrapping, natural case) --}}
+            <td class="px-3 py-3 min-w-[230px] max-w-[340px] whitespace-normal break-words leading-snug">
+              <a href="{{ route('ptk.show', $p) }}"
+                 class="font-medium text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 no-underline hover:underline">
                 {{ $p->title }}
               </a>
             </td>
 
-            <td class="px-2 py-3">{{ $p->pic->name ?? '-' }}</td>
-            <td class="px-2 py-3">{{ $p->department->name ?? '-' }}</td>
+            {{-- 4. PIC --}}
+            <td class="px-3 py-3 max-w-[150px] whitespace-normal break-words text-gray-700 dark:text-gray-300">
+              {{ $p->pic->name ?? '-' }}
+            </td>
 
-            {{-- Kategori / Subkategori --}}
-            <td class="px-2 py-3">
-              {{ $p->category->name ?? '-' }}
+            {{-- 5. Departemen --}}
+            <td class="px-3 py-3 max-w-[160px] whitespace-normal break-words text-gray-700 dark:text-gray-300">
+              {{ $p->department->name ?? '-' }}
+            </td>
+
+            {{-- 6. Kategori / Subkategori --}}
+            <td class="px-3 py-3 max-w-[170px] whitespace-normal break-words">
+              <div class="text-gray-800 dark:text-gray-200">{{ $p->category->name ?? '-' }}</div>
               @if($p->subcategory)
-                / <span class="text-xs text-gray-500">{{ $p->subcategory->name }}</span>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ $p->subcategory->name }}</div>
               @endif
             </td>
 
-            {{-- Status badge --}}
-            <td class="px-2 py-3">
-              @php $s = $p->status; @endphp
-              <x-ui.stat-badge :status="$s" />
+            {{-- 7. Status badge --}}
+            <td class="px-3 py-3 whitespace-nowrap">
+              <x-ui.stat-badge :status="$p->status" />
+              @php $trialCount = $p->trialCount(); @endphp
+              @if($trialCount > 1)
+                <div class="mt-1">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                    {{ $trialCount }}X Uji Coba
+                  </span>
+                </div>
+              @endif
             </td>
 
-            {{-- Due --}}
-            <td class="whitespace-nowrap px-2 py-3">{{ optional($p->due_date)->format('Y-m-d') ?? '-' }}</td>
-
-            {{-- Aksi --}}
-            <td class="space-x-2 px-2 py-3">
-              <a href="{{ route('ptk.edit', $p) }}"
-                 class="text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-gray-100 underline decoration-gray-300 hover:decoration-gray-400">
-                Edit
-              </a>
-
-              <a href="{{ route('exports.pdf', $p) }}"
-                 class="text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-gray-100 underline decoration-gray-300 hover:decoration-gray-400">
-                PDF
-              </a>
+            {{-- 8. Due + Urgency Indicator --}}
+            <td class="px-3 py-3 whitespace-nowrap"
+                data-order="{{ $p->due_date ? $p->due_date->format('Y-m-d') : '9999-12-31' }}">
+              <div class="text-xs font-medium text-gray-800 dark:text-gray-200 mb-1">
+                {{ optional($p->due_date)->format('d M Y') ?? '-' }}
+              </div>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border {{ $dueBadgeClass }}">
+                {{ $dueLabel }}
+              </span>
             </td>
           </tr>
         @empty
           <tr>
-            <td colspan="9" class="text-center text-gray-500 py-4">Belum ada data PTK.</td>
+            <td colspan="8" class="text-center text-gray-500 py-6">Belum ada data PTK.</td>
           </tr>
         @endforelse
       </tbody>
@@ -134,21 +214,22 @@
   {{-- Pagination --}}
   <div class="mt-4">{{ $ptks->links() }}</div>
 
-  {{-- DataTables init (pastikan jQuery & DataTables sudah dimuat di layout) --}}
+  {{-- DataTables init (mempertahankan urutan FIFO server-side, mendukung sorting manual header) --}}
   <script>
     document.addEventListener('DOMContentLoaded', function () {
-      // jika DataTable sudah di-init sebelumnya, destroy dulu (hindari double-init)
-      if ($.fn.dataTable.isDataTable('#ptkTable')) {
-        $('#ptkTable').DataTable().destroy();
-      }
+      if (window.jQuery && $.fn.dataTable) {
+        if ($.fn.dataTable.isDataTable('#ptkTable')) {
+          $('#ptkTable').DataTable().destroy();
+        }
 
-      $('#ptkTable').DataTable({
-        pageLength: 10,
-        order: [[1, 'desc']],
-        responsive: true,
-        language: { search: "_INPUT_", searchPlaceholder: "Cari PTK..." },
-        columnDefs: [{ targets: -1, orderable: false }]
-      });
+        $('#ptkTable').DataTable({
+          paging: false,
+          info: false,
+          order: [],
+          autoWidth: false,
+          language: { search: "_INPUT_", searchPlaceholder: "Cari di halaman ini..." }
+        });
+      }
     });
   </script>
 </x-layouts.app>

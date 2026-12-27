@@ -19,6 +19,12 @@ class ApprovalController extends Controller
     {
         $u = auth()->user();
 
+        abort_unless(
+            PTK::visibleTo($u)->whereKey($ptk->id)->exists(),
+            403,
+            'Anda tidak berwenang mengakses PTK ini.'
+        );
+
         // Stage 1 → Waiting Director
         if ($u->hasAnyRole(['kabag_qc', 'manager_hr'])) {
             abort_unless(
@@ -82,6 +88,12 @@ class ApprovalController extends Controller
     public function reject(Request $request, PTK $ptk): RedirectResponse
     {
         $u = auth()->user();
+
+        abort_unless(
+            PTK::visibleTo($u)->whereKey($ptk->id)->exists(),
+            403,
+            'Anda tidak berwenang mengakses PTK ini.'
+        );
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:2000'],

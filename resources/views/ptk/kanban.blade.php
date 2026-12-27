@@ -79,7 +79,7 @@
             <div class="mt-1 text-xs text-gray-600 dark:text-gray-300">
               {{ $k->department->name ?? '-' }} — {{ $k->pic->name ?? '-' }}
               <div class="mt-0.5">
-                {{ optional($k->approved_at ?? $k->updated_at ?? $k->created_at)->format('Y-m-d') }}
+                {{ optional($k->approved_stage2_at ?? $k->approved_at ?? $k->updated_at ?? $k->created_at)->format('Y-m-d') }}
               </div>
             </div>
           </article>

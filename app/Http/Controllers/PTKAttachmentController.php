@@ -9,7 +9,10 @@ class PTKAttachmentController extends Controller
 {
     public function destroy($id)
     {
-        $att = PTKAttachment::findOrFail($id);
+        $att = PTKAttachment::with('ptk')->findOrFail($id);
+
+        abort_if(! $att->ptk, 404);
+        $this->authorize('update', $att->ptk);
 
         // Hapus file dari storage
         if (Storage::disk('public')->exists($att->path)) {
